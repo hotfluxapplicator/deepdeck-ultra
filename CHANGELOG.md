@@ -1,0 +1,11 @@
+# Firmware changelog
+
+## v39 — Home clock and shortcuts
+
+- Show Eastern time and battery percentage on Home. Sync the clock using saved WiiM Wi-Fi at startup and in WiiM mode, and show `--:--` until synced.
+- Add direct shortcuts for Recipes and Scale Setup alongside Coffee, Spiritello Bridge, and WiiM. Enter still opens the full menu.
+
+## v38 — Pour progress lights
+
+- Light keys 1–9 at the start of each guided pour, then fade them from 9 to 1 while changing from green through yellow to red as the target approaches.
+- Turn off the keypad lights at the target during the wait or final drawdown.

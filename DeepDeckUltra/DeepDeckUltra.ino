@@ -1,4 +1,5 @@
 #include <Arduino.h>
+#include <time.h>
 #include <Wire.h>
 #include <Preferences.h>
 #include <esp_system.h>
@@ -23,6 +24,8 @@ constexpr uint32_t BootIntoWiim = 0x5749494d;
 constexpr uint32_t BootIntoHome = 0x434f4646;
 RTC_NOINIT_ATTR uint32_t requestedBootMode;
 bool wiimOnly;
+constexpr char HomeTimeZone[] = "EST5EDT,M3.2.0/2,M11.1.0/2";
+constexpr time_t ClockValidAfter = 1704067200;
 constexpr int RowPins[] = {0, 4, 5, 12};
 constexpr int ColumnPins[] = {16, 15, 14, 13};
 enum class BrewKey : uint8_t { None, Tare, Toggle, Reset, FreshStart };
@@ -516,6 +519,10 @@ void wiimWorker(void *) {
   }
 }
 
+void startClockSync() {
+  configTzTime(HomeTimeZone, "time.google.com", "pool.ntp.org");
+}
+
 void updateWiim() {
   const bool open = page == Wiim && !menuOpen && !brewActive && !brewStarting;
   const uint32_t now = millis();
@@ -573,6 +580,11 @@ void updateWiim() {
     WiFi.begin(wiimSettings.ssid, wiimSettings.password);
     Serial.printf("WiiM network join requested; free heap=%u\r\n", ESP.getFreeHeap());
     wiimWifiOn = true;
+  }
+  static bool clockSyncStarted;
+  if (!clockSyncStarted && WiFi.status() == WL_CONNECTED) {
+    clockSyncStarted = true;
+    startClockSync();
   }
   if (wiimSpeakerPicker || !wiimSpeakerIp(wiimSpeakers.selected)[0] ||
       !wiimRequests || WiFi.status() != WL_CONNECTED ||
@@ -1192,16 +1204,25 @@ void render(const char *status, bool live = false) {
       display.printf("%c%d %s\n", i == selected ? '>' : ' ', i + 1, MenuItems[i]);
     display.println("Number or ENTER");
   } else if (page == Home) {
-    drawTitle("HOME");
+    const time_t now = time(nullptr);
+    char clockText[16] = "--:--";
+    struct tm local{};
+    if (now >= ClockValidAfter && localtime_r(&now, &local)) {
+      const int hour = local.tm_hour % 12;
+      snprintf(clockText, sizeof(clockText), "%d:%02d %s", hour ? hour : 12,
+               local.tm_min, local.tm_hour < 12 ? "AM" : "PM");
+    }
+    drawTitle(clockText);
     display.setCursor(80, 0);
     const int battery = deckBatteryPercent();
     if (battery >= 0) display.printf("BAT %d%%", battery);
     else display.print("BAT --");
     display.setCursor(0, TealStartY);
     display.println("1: Coffee");
+    display.println("4: Recipes");
     display.println("7: Spiritello Bridge");
+    display.println("8: Scale Setup");
     display.println("9: WiiM");
-    display.println("ENTER: Full menu");
   } else if (page == Recipes && choosingRecipe && !brewActive && !brewStarting) {
     drawTitle("RECIPES");
     const char *names[] = {"One-Cup V60", "Kasuya 4:6", "Ultimate V60", "Hedrick 1-2-1", "Japanese Iced"};
@@ -1509,8 +1530,9 @@ uint16_t activeKeyLights(bool live) {
   const uint16_t navigation = keyBit(BackKey) | keyBit(UpKey) | keyBit(DownKey) | keyBit(EnterKey);
   if (menuOpen) return digitLights(MenuCount) | navigation;
   if (page == Home)
-    return keyBit(DigitPositions[Weight]) | keyBit(DigitPositions[Bridge]) |
-           keyBit(DigitPositions[Wiim]) | keyBit(EnterKey);
+    return keyBit(DigitPositions[Weight]) | keyBit(DigitPositions[Recipes]) |
+           keyBit(DigitPositions[Bridge]) | keyBit(DigitPositions[Scales]) |
+           keyBit(DigitPositions[Wiim]);
   if (page == Rating) return (saved.count ? digitLights(5) : 0) | keyBit(BackKey);
   if (page == Wiim) {
     if (wiimSpeakerPicker) return digitLights(WiimSpeakerCount) | keyBit(BackKey);
@@ -1701,7 +1723,8 @@ void readControls(uint32_t now, bool live) {
     return;
   }
   if (page == Home) {
-    if (digit == Weight || digit == Bridge || digit == Wiim) enterMenuItem(digit);
+    if (digit == Weight || digit == Recipes || digit == Bridge || digit == Scales || digit == Wiim)
+      enterMenuItem(digit);
     else if (enter || left) {
       selected = Weight;
       menuOpen = true;
@@ -1874,7 +1897,7 @@ void setup() {
     Serial.printf("WiiM Bluetooth memory release: %s; free heap=%u\r\n",
                   esp_err_to_name(released), ESP.getFreeHeap());
   }
-  Serial.printf("DeepDeck v38 %s boot reset_reason=%d\r\n",
+  Serial.printf("DeepDeck v39 %s boot reset_reason=%d\r\n",
                 wiimOnly ? "WiiM" : "home", resetReason);
   rmt_config_t ledConfig = RMT_DEFAULT_CONFIG_TX(GPIO_NUM_17, KeyLedChannel);
   ledConfig.clk_div = 2;
@@ -1961,6 +1984,21 @@ void setup() {
       Serial.println("WiiM worker unavailable");
     }
     render("");
+    return;
+  }
+  setenv("TZ", HomeTimeZone, 1);
+  tzset();
+  if (bootMode == 0 && wiimSettings.ssid[0] && time(nullptr) < ClockValidAfter) {
+    render("");
+    WiFi.persistent(false);
+    WiFi.mode(WIFI_STA);
+    WiFi.begin(wiimSettings.ssid, wiimSettings.password);
+    startClockSync();
+    const uint32_t started = millis();
+    while (time(nullptr) < ClockValidAfter && millis() - started < 7000) delay(50);
+    WiFi.mode(WIFI_OFF);
+    requestedBootMode = BootIntoHome;
+    ESP.restart();
     return;
   }
   analogSetPinAttenuation(DeckBatteryPin, ADC_11db);

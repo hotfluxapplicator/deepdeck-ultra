@@ -1,4 +1,4 @@
-DeepDeck / Themis Ultra v38
+DeepDeck / Themis Ultra v39
 
 OLED edge
 1     2     3     TARE
@@ -31,7 +31,7 @@ and saves. Brew Log: UP/DOWN browses history, ENTER rates the latest brew.
 Rating keys: 1 Dry, 2 Bitter, 3 Sour, 4 Thin, 5 Balanced.
 Setup: ENTER switches fields, UP/DOWN adjusts, BACK saves.
 
-Build and install v38 on an already-running v26 through v37
+Build and install v39 on an already-running v26 through v38
 If Arduino CLI and the dependencies are missing, install them once:
 brew install arduino-cli
 arduino-cli core update-index --additional-urls https://espressif.github.io/arduino-esp32/package_esp32_index.json
@@ -121,8 +121,9 @@ slot, or BACK to return. TARE refreshes the list. Names are fetched from
 the selected speaker and shortened to fit the OLED.
 
 Home screen
-On power-up, Home shows 1 Coffee, 7 Spiritello Bridge, 9 WiiM,
-and ENTER for the full menu.
+Home shows Eastern time, battery, and five shortcuts: 1 Coffee, 4 Recipes,
+7 Spiritello Bridge, 8 Scale Setup, and 9 WiiM. ENTER opens the full menu.
+The clock uses saved WiiM Wi-Fi and shows --:-- until synced.
 BACK from the full menu returns Home when idle. From the WiiM screen, BACK restarts into Home. In a WiiM picker, BACK first closes it.
 
 Battery on Home

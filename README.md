@@ -38,3 +38,7 @@ the target. The keypad goes dark while you wait.
 Adds an estimated battery percentage to Home on the Ahuyama board.
 The firmware build and battery conversion were checked. The estimate
 still needs testing on physical boards.
+
+## Firmware changelog
+
+See [Changelog](CHANGELOG.md) for v38 and later.
