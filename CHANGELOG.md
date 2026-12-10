@@ -1,5 +1,10 @@
 # Firmware changelog
 
+## v40 — Responsive menu navigation
+
+- Reduce Back and Enter debounce from 25 ms to 12 ms.
+- Discover Bluetooth scales in the background and defer pairing while the main menu is open.
+
 ## v39 — Home clock and shortcuts
 
 - Show Eastern time and battery percentage on Home. Sync the clock using saved WiiM Wi-Fi at startup and in WiiM mode, and show `--:--` until synced.

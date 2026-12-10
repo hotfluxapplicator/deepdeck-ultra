@@ -1,4 +1,4 @@
-DeepDeck / Themis Ultra v39
+DeepDeck / Themis Ultra v40
 
 OLED edge
 1     2     3     TARE
@@ -31,7 +31,7 @@ and saves. Brew Log: UP/DOWN browses history, ENTER rates the latest brew.
 Rating keys: 1 Dry, 2 Bitter, 3 Sour, 4 Thin, 5 Balanced.
 Setup: ENTER switches fields, UP/DOWN adjusts, BACK saves.
 
-Build and install v39 on an already-running v26 through v38
+Build and install v40 on an already-running v26 through v39
 If Arduino CLI and the dependencies are missing, install them once:
 brew install arduino-cli
 arduino-cli core update-index --additional-urls https://espressif.github.io/arduino-esp32/package_esp32_index.json

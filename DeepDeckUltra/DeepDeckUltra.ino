@@ -779,9 +779,16 @@ bool isScaleCandidate(BLEAdvertisedDevice &device) {
          name.indexOf("themis") >= 0;
 }
 
+bool scaleScanRunning;
+std::atomic<bool> scaleScanFinished{false};
+
+void onScaleScanFinished(BLEScanResults) {
+  scaleScanFinished.store(true);
+}
+
 bool connectScale() {
   BLEScan *scan = BLEDevice::getScan();
-  BLEScanResults results = scan->start(3, false);
+  BLEScanResults results = scan->getResults();
   const int slot = enrollingScale;
   enrollingScale = -1;
   if (slot >= 0) {
@@ -1677,7 +1684,9 @@ void readControls(uint32_t now, bool live) {
     delayMicroseconds(8);
     for (int row = 0; row < 4; ++row) {
       const int key = row * 4 + col;
-      if (keys[row][col].update(digitalRead(RowPins[row]), now, key == RunKey ? 55 : 25))
+      const bool navigationKey = key == BackKey || key == EnterKey;
+      const uint32_t debounceMs = key == RunKey ? 55 : (navigationKey ? 12 : 25);
+      if (keys[row][col].update(digitalRead(RowPins[row]), now, debounceMs))
         pressed |= keyBit(key);
     }
     digitalWrite(ColumnPins[col], LOW);
@@ -1897,7 +1906,7 @@ void setup() {
     Serial.printf("WiiM Bluetooth memory release: %s; free heap=%u\r\n",
                   esp_err_to_name(released), ESP.getFreeHeap());
   }
-  Serial.printf("DeepDeck v39 %s boot reset_reason=%d\r\n",
+  Serial.printf("DeepDeck v40 %s boot reset_reason=%d\r\n",
                 wiimOnly ? "WiiM" : "home", resetReason);
   rmt_config_t ledConfig = RMT_DEFAULT_CONFIG_TX(GPIO_NUM_17, KeyLedChannel);
   ledConfig.clk_div = 2;
@@ -2033,12 +2042,18 @@ void loop() {
     command = nullptr;
     haveWeight = false;
     updateLunarBridge(millis(), false);
-    if (page != Home && page != Wiim && (page != Scales || enrollingScale >= 0 || scaleSlots.active != AutoScale) &&
-        millis() - lastScan >= 5000) {
-      updateKeyLights(activeKeyLights(false));
-      render("Looking for scale");
-      connected = connectScale();
-      lastScan = millis();
+    const bool canPair = !menuOpen && page != Home && page != Wiim &&
+                         (page != Scales || enrollingScale >= 0 || scaleSlots.active != AutoScale);
+    if (scaleScanRunning) {
+      if (scaleScanFinished.exchange(false)) {
+        scaleScanRunning = false;
+        if (canPair) connected = connectScale();
+        else BLEDevice::getScan()->clearResults();
+        lastScan = millis();
+      }
+    } else if (canPair && millis() - lastScan >= 5000) {
+      scaleScanRunning = BLEDevice::getScan()->start(3, onScaleScanFinished, false);
+      if (!scaleScanRunning) lastScan = millis();
     }
   }
 
