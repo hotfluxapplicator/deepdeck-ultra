@@ -1,6 +1,6 @@
 # DeepDeck Ultra
 
-Community-development workspace for custom Arduino firmware on the ESP32-based DeepDeck Ahuyama macropad. This firmware integrates BOOKOO coffee scales, a Spiritello scale bridge, WiiM playback, and an optional local morning-report button.
+Community-development workspace for custom Arduino firmware on the ESP32-based DeepDeck Ahuyama macropad. This firmware integrates BOOKOO coffee scales, a Spiritello scale bridge and WiiM playback.
 
 | Home control | Action |
 | --- | --- |
@@ -8,13 +8,12 @@ Community-development workspace for custom Arduino firmware on the ESP32-based D
 | 7 | Spiritello Bridge |
 | 9 | WiiM |
 | Enter | Full menu |
-| Right knob | Request the morning report |
 
 WiiM mode can select one of three saved players and display presets 1–9. Coffee mode offers guided pour-over recipes, brew logs, and three named scale slots.
 
 ## Build and test
 
-Use the install and build commands in [Firmware notes](FIRMWARE-NOTES.txt). Before compiling, copy `DeepDeckUltra/secrets.example.h` to the ignored `DeepDeckUltra/secrets.h`. The template builds with the report feature unconfigured. Add your own print token locally if you use that feature.
+Use the install and build commands in [Firmware notes](FIRMWARE-NOTES.txt). 
 
 The documented app-only flash command is for a pad with the expanded v26+ partition layout. A stock pad needs partition verification before applying these instructions. Use the USB serial port shown on your machine.
 

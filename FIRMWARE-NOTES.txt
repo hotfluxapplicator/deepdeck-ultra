@@ -32,12 +32,6 @@ Rating keys: 1 Dry, 2 Bitter, 3 Sour, 4 Thin, 5 Balanced.
 Setup: ENTER switches fields, UP/DOWN adjusts, BACK saves.
 
 Build and install v38 on an already-running v26 through v37
-Copy DeepDeckUltra/secrets.example.h to DeepDeckUltra/secrets.h.
-For the optional morning report, set PRINT_TOKEN to your local server token.
-Set PRINT_FALLBACK_IP to the report Mac's
-reserved LAN IPv4 address. Leave 0.0.0.0 to use mDNS only. The token is
-compiled into the binary. Keep the edited file and binary private.
-
 If Arduino CLI and the dependencies are missing, install them once:
 brew install arduino-cli
 arduino-cli core update-index --additional-urls https://espressif.github.io/arduino-esp32/package_esp32_index.json
@@ -50,20 +44,6 @@ arduino-cli compile --fqbn esp32:esp32:esp32:PartitionScheme=huge_app --output-d
 
 This writes only the app and retains the v26 partition table and
 saved settings. Skip WiiM setup below if Wi-Fi is already configured.
-
-Morning report
-Press the right knob from WiiM mode to print in place. In coffee mode,
-this restarts into a Wi-Fi-only report screen. Back returns to Home.
-Finish any running brew or disconnect the Spiritello bridge first.
-The report uses the saved WiiM Wi-Fi credentials, resolves
-report-mini.local with mDNS, then uses the fallback IP if configured.
-The firmware sends one empty HTTP POST with X-Print-Token to port 8788.
-202 flashes green. 409 and 429 blink white. 403 says Bad print token
-and flashes red. Other errors flash red. The firmware sends no keyboard
-shortcut and does not automatically retry printing. Plain HTTP sends
-the token unencrypted on the LAN.
-
-WiiM setup below.
 
 WiiM setup
 Connect the DeepDeck via USB, open Menu > 9 WiiM, then run:
@@ -142,9 +122,8 @@ the selected speaker and shortened to fit the OLED.
 
 Home screen
 On power-up, Home shows 1 Coffee, 7 Spiritello Bridge, 9 WiiM,
-ENTER for the full menu, and the right knob to print the morning report.
-BACK from the full menu returns Home when idle. From the WiiM or report
-screen, BACK restarts into Home. In a WiiM picker, BACK first closes it.
+and ENTER for the full menu.
+BACK from the full menu returns Home when idle. From the WiiM screen, BACK restarts into Home. In a WiiM picker, BACK first closes it.
 
 Battery on Home
 BAT shows the DeepDeck's estimated battery percentage, refreshed every

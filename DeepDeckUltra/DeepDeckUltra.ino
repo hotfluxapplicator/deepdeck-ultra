@@ -5,9 +5,7 @@
 #include <esp_attr.h>
 #include <esp_bt.h>
 #include <WiFi.h>
-#include <ESPmDNS.h>
 #include <ArduinoJson.h>
-#include "secrets.h"
 #include <HTTPClient.h>
 #include <WiFiClientSecure.h>
 #include <Adafruit_SSD1306.h>
@@ -21,12 +19,10 @@
 #include <driver/rmt.h>
 
 namespace {
-constexpr uint32_t BootIntoPrint = 0x5052494e;
 constexpr uint32_t BootIntoWiim = 0x5749494d;
 constexpr uint32_t BootIntoHome = 0x434f4646;
 RTC_NOINIT_ATTR uint32_t requestedBootMode;
 bool wiimOnly;
-bool printOnly;
 constexpr int RowPins[] = {0, 4, 5, 12};
 constexpr int ColumnPins[] = {16, 15, 14, 13};
 enum class BrewKey : uint8_t { None, Tare, Toggle, Reset, FreshStart };
@@ -83,9 +79,8 @@ struct Encoder {
   }
 };
 Encoder leftKnob{25, 26}, rightKnob{33, 32};
-Button leftPress, rightPress, keys[4][4];
+Button leftPress, keys[4][4];
 constexpr int LeftPressPin = 34;
-constexpr int RightPressPin = 27;
 enum Page { Weight, Flow, Guide, Recipes, History, Setup, Bridge, Scales, Wiim, Rating, Home };
 constexpr const char *MenuItems[] = {
     "Manual", "Flow", "Guide", "Recipes", "Brew log", "Brew Setup", "Bridge", "Scale Setup", "WiiM"
@@ -294,12 +289,7 @@ constexpr int WiimMaxVolumeSteps = WiimMaxVolume / WiimVolumeStep;
 constexpr uint32_t WiimVolumeBurstMs = 140;
 constexpr uint32_t WiimCommandGapMs = 200;
 constexpr uint32_t WiimStatusIntervalMs = 12000;
-enum class WiimAction : uint8_t { Idle, Preset, Toggle, Volume, Status, Print, PresetList };
-enum class PrintFeedback : uint8_t { Off, Success, Neutral, Error };
-PrintFeedback printFeedback;
-uint32_t printFeedbackAt;
-bool printPending;
-uint32_t printRequestedAt;
+enum class WiimAction : uint8_t { Idle, Preset, Toggle, Volume, Status, PresetList };
 struct WiimRequest {
   WiimAction action;
   int value;
@@ -309,7 +299,6 @@ struct WiimRequest {
 struct WiimResult {
   const char *notice;
   int volume;
-  PrintFeedback print;
   char names[WiimPresetCount][WiimPresetNameLength + 1];
 };
 
@@ -448,48 +437,6 @@ int wiimRequest(const char *ip, const char *commandText, String &body) {
   return status;
 }
 
-WiimResult printMorningReport();
-WiimResult printMorningReport() {
-  if (!PRINT_TOKEN[0] || strcmp(PRINT_TOKEN, "PUT_TOKEN_HERE") == 0)
-    return {"Set print token", -1, PrintFeedback::Error};
-  if (WiFi.status() != WL_CONNECTED)
-    return {"Print: WiFi offline", -1, PrintFeedback::Error};
-  IPAddress target(0, 0, 0, 0);
-  if (MDNS.begin("deepdeck-print")) {
-    target = MDNS.queryHost("report-mini", 1500);
-    MDNS.end();
-  }
-  if (!privateWiimIp(target)) {
-    if (!target.fromString(PRINT_FALLBACK_IP) || !privateWiimIp(target))
-      return {"Report host not found", -1, PrintFeedback::Error};
-  }
-  WiFiClient socket;
-  HTTPClient http;
-  http.setConnectTimeout(5000);
-  http.setTimeout(5000);
-  http.setReuse(false);
-  const String url = String("http://") + target.toString() + ":8788/print";
-  if (!http.begin(socket, url)) return {"Print connection err", -1, PrintFeedback::Error};
-  http.addHeader("X-Print-Token", PRINT_TOKEN);
-  http.addHeader("Content-Length", "0");
-  const int response = http.POST(static_cast<uint8_t *>(nullptr), 0);
-  http.end();
-  Serial.printf("Morning report HTTP/client status %d\r\n", response);
-  switch (response) {
-    case 202: return {"Report printing", -1, PrintFeedback::Success};
-    case 409: case 429: return {"Printing / recent", -1, PrintFeedback::Neutral};
-    case 403: return {"Bad print token", -1, PrintFeedback::Error};
-    default: return {"Report print failed", -1, PrintFeedback::Error};
-  }
-}
-
-void finishPrint(const char *message, PrintFeedback feedback, uint32_t now);
-void finishPrint(const char *message, PrintFeedback feedback, uint32_t now) {
-  showNotice(message, now);
-  printFeedback = feedback;
-  printFeedbackAt = now;
-}
-
 WiimResult readWiimPresets(const char *ip);
 WiimResult readWiimPresets(const char *ip) {
   WiimResult result{};
@@ -525,7 +472,6 @@ WiimResult readWiimPresets(const char *ip) {
 
 WiimResult runWiimRequest(const WiimRequest &job);
 WiimResult runWiimRequest(const WiimRequest &job) {
-  if (job.action == WiimAction::Print) return printMorningReport();
   if (job.action == WiimAction::PresetList) return readWiimPresets(job.ip);
   char commandText[40];
   String response;
@@ -590,8 +536,7 @@ void updateWiim() {
         wiimPresetListReady = result.notice == nullptr;
         memcpy(wiimPresetNames, result.names, sizeof(wiimPresetNames));
       }
-      if (completed == WiimAction::Print) finishPrint(result.notice, result.print, now);
-      else if (completed != WiimAction::Status && result.notice &&
+      if (completed != WiimAction::Status && result.notice &&
                (completed != WiimAction::PresetList || wiimPresetPicker)) showNotice(result.notice, now);
     }
   }
@@ -629,22 +574,7 @@ void updateWiim() {
     Serial.printf("WiiM network join requested; free heap=%u\r\n", ESP.getFreeHeap());
     wiimWifiOn = true;
   }
-  if (printPending) {
-    if (!wiimSettings.ssid[0] || !wiimRequests || now - printRequestedAt >= 12000) {
-      printPending = false;
-      finishPrint("Print: WiFi offline", PrintFeedback::Error, now);
-    } else if (WiFi.status() == WL_CONNECTED) {
-      const WiimRequest job{WiimAction::Print, 0, {}};
-      if (xQueueSend(wiimRequests, &job, 0) == pdTRUE) {
-        printPending = false;
-        wiimInFlight = WiimAction::Print;
-        wiimShowResult = true;
-        showNotice("Sending report...", now);
-      }
-    }
-    return;
-  }
-  if (printOnly || wiimSpeakerPicker || !wiimSpeakerIp(wiimSpeakers.selected)[0] ||
+  if (wiimSpeakerPicker || !wiimSpeakerIp(wiimSpeakers.selected)[0] ||
       !wiimRequests || WiFi.status() != WL_CONNECTED ||
       int32_t(now - wiimNextCommandAt) < 0) return;
 
@@ -1272,7 +1202,6 @@ void render(const char *status, bool live = false) {
     display.println("7: Spiritello Bridge");
     display.println("9: WiiM");
     display.println("ENTER: Full menu");
-    display.println("RIGHT KNOB: Report");
   } else if (page == Recipes && choosingRecipe && !brewActive && !brewStarting) {
     drawTitle("RECIPES");
     const char *names[] = {"One-Cup V60", "Kasuya 4:6", "Ultimate V60", "Hedrick 1-2-1", "Japanese Iced"};
@@ -1355,12 +1284,6 @@ void render(const char *status, bool live = false) {
     display.println("UP/DOWN: Adjust");
     display.println("ENTER: Next field");
     display.println("BACK: Save");
-  } else if (printOnly) {
-    drawTitle("MORNING REPORT");
-    display.println(printPending ? "Joining WiFi..." :
-                    wiimInFlight == WiimAction::Print ? "Sending request..." :
-                    "RIGHT KNOB: Print");
-    display.println("BACK: Home");
   } else if (page == Wiim && wiimPresetPicker) {
     drawTitle("WIIM PRESETS 1-9");
     if (wiimPresetListReady) {
@@ -1590,7 +1513,6 @@ uint16_t activeKeyLights(bool live) {
            keyBit(DigitPositions[Wiim]) | keyBit(EnterKey);
   if (page == Rating) return (saved.count ? digitLights(5) : 0) | keyBit(BackKey);
   if (page == Wiim) {
-    if (printOnly) return keyBit(BackKey);
     if (wiimSpeakerPicker) return digitLights(WiimSpeakerCount) | keyBit(BackKey);
     return digitLights(WiimPresetCount) | navigation | keyBit(TareKey);
   }
@@ -1618,23 +1540,15 @@ void updateKeyLights(uint16_t mask, bool live = false) {
       if (span > 0) pourProgress = constrain(poured, int32_t(0), span) * 255 / span;
     }
   }
-  static uint8_t previousFlash;
-  uint8_t flash = 0;
-  const uint32_t sincePrint = millis() - printFeedbackAt;
-  if (printFeedback != PrintFeedback::Off && sincePrint < 900)
-    flash = sincePrint % 300 < 150 ? uint8_t(printFeedback) : 4;
-  if (!keyLedsReady || (flash == previousFlash && mask == previousLights && runRed == previousRunRed &&
+  if (!keyLedsReady || (mask == previousLights && runRed == previousRunRed &&
                        pourProgress == previousPourProgress)) return;
   // Stock DeepDeck uses a row-major, 16-pixel GRB chain on GPIO17.
   // RMT runs at 40 MHz with the stock SK6812 pulse timings.
   static rmt_item32_t frame[KeyLedCount * 24 + 1];
   for (int key = 0; key < KeyLedCount; ++key) {
     KeyColor color = keyColor(key, runRed);
-    if (flash == uint8_t(PrintFeedback::Success)) color = {0, 255, 0};
-    else if (flash == uint8_t(PrintFeedback::Neutral)) color = {255, 255, 255};
-    else if (flash == uint8_t(PrintFeedback::Error)) color = {255, 0, 0};
-    uint8_t level = flash ? (flash == 4 ? 0 : 48) : (mask & keyBit(key) ? 48 : 9);
-    if (!flash && pourProgress >= 0) {
+    uint8_t level = (mask & keyBit(key)) ? 48 : 9;
+    if (pourProgress >= 0) {
       level = 0;
       if (pourProgress < 255) {
         // Green to yellow to red. Fade the last segment smoothly as the bar shrinks.
@@ -1668,7 +1582,6 @@ void updateKeyLights(uint16_t mask, bool live = false) {
   frame[KeyLedCount * 24].level1 = 0;
   frame[KeyLedCount * 24].duration1 = 1;
   if (rmt_write_items(KeyLedChannel, frame, KeyLedCount * 24 + 1, true) == ESP_OK) {
-    previousFlash = flash;
     previousLights = mask;
     previousRunRed = runRed;
     previousPourProgress = pourProgress;
@@ -1749,30 +1662,11 @@ void readControls(uint32_t now, bool live) {
   }
   const int movement = leftKnob.update() + rightKnob.update();
   const bool left = leftPress.update(digitalRead(LeftPressPin), now);
-  const bool right = rightPress.update(digitalRead(RightPressPin), now);
   const bool back = pressed & keyBit(BackKey);
   const bool enter = pressed & keyBit(EnterKey);
   const int delta = movement + bool(pressed & keyBit(DownKey)) - bool(pressed & keyBit(UpKey));
   int digit = -1;
   for (int i = 0; i < 9; ++i) if (pressed & keyBit(DigitPositions[i])) { digit = i; break; }
-  if (right) {
-    if (wiimOnly) {
-      if (!printPending && wiimInFlight != WiimAction::Print) {
-        printPending = true;
-        printRequestedAt = now;
-        showNotice("Report queued", now);
-      }
-    } else if (brewActive || brewStarting || manualTimer.running ||
-               (page == Bridge && lunarPeer != NoPeer)) {
-      showNotice("Finish brew first", now);
-    } else if (page == Setup && !saveBrews()) {
-      showNotice("Setup save failed", now);
-    } else {
-      requestedBootMode = BootIntoPrint;
-      ESP.restart();
-    }
-    return;
-  }
   const bool scaleReady = live && command && client->isConnected();
   if (back) {
     if (wiimOnly) {
@@ -1800,7 +1694,6 @@ void readControls(uint32_t now, bool live) {
     }
     return;
   }
-  if (printOnly) return;
   if (menuOpen) {
     selected = constrain(selected + delta, 0, MenuCount - 1);
     if (digit >= 0 && digit < MenuCount) enterMenuItem(digit);
@@ -1974,12 +1867,7 @@ void setup() {
   const auto resetReason = esp_reset_reason();
   const uint32_t bootMode = resetReason == ESP_RST_SW ? requestedBootMode : 0;
   requestedBootMode = 0;
-  printOnly = bootMode == BootIntoPrint;
-  wiimOnly = bootMode == BootIntoWiim || printOnly;
-  if (printOnly) {
-    printPending = true;
-    printRequestedAt = millis();
-  }
+  wiimOnly = bootMode == BootIntoWiim;
   if (wiimOnly) {
     page = selected = Wiim;
     const esp_err_t released = esp_bt_mem_release(ESP_BT_MODE_BTDM);
@@ -1987,7 +1875,7 @@ void setup() {
                   esp_err_to_name(released), ESP.getFreeHeap());
   }
   Serial.printf("DeepDeck v38 %s boot reset_reason=%d\r\n",
-                printOnly ? "report" : wiimOnly ? "WiiM" : "home", resetReason);
+                wiimOnly ? "WiiM" : "home", resetReason);
   rmt_config_t ledConfig = RMT_DEFAULT_CONFIG_TX(GPIO_NUM_17, KeyLedChannel);
   ledConfig.clk_div = 2;
   keyLedsReady = rmt_config(&ledConfig) == ESP_OK &&
@@ -2041,9 +1929,7 @@ void setup() {
     }
   }
   pinMode(LeftPressPin, INPUT); // GPIO34 uses the board's external resistor.
-  pinMode(RightPressPin, INPUT_PULLDOWN);
   leftPress.raw = leftPress.stable = digitalRead(LeftPressPin);
-  rightPress.raw = rightPress.stable = digitalRead(RightPressPin);
   for (int pin : RowPins) pinMode(pin, INPUT_PULLDOWN);
   for (int pin : ColumnPins) {
     pinMode(pin, OUTPUT);
