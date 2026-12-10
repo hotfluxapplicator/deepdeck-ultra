@@ -1,0 +1,10 @@
+DeepDeckUltra/secrets.h
+.env
+.env.*
+*.bin
+*.bundle
+*.zip
+build/
+.venv/
+__pycache__/
+.DS_Store

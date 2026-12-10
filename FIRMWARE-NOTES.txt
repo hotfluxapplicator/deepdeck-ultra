@@ -1,0 +1,146 @@
+DeepDeck / Themis Ultra v36
+
+OLED edge
+1     2     3     TARE
+4     5     6     START/STOP
+7     8     9     RESET
+BACK  UP    DOWN  ENTER
+
+Key lighting
+1–9 white, TARE cyan, START green, STOP red, RESET pink, BACK violet,
+UP amber, DOWN blue, ENTER mint green. Available controls are brighter.
+During a guided brew, UP goes dark when the pour reaches its target.
+
+On Manual Brew, ENTER opens the menu. Use the number for an item, or
+UP/DOWN and ENTER. Menu choices: 1 Manual, 2 Flow, 3 Guide, 4 Recipes,
+5 Brew log, 6 Brew Setup, 7 Spiritello bridge, 8 Scale Setup.
+BACK exits to the menu. The left knob also opens the menu.
+
+START/STOP toggles the DeepDeck timer. Green starts or resumes; red stops.
+In Ultra manual timing mode, pressing to resume sends Reset then Start
+when the Ultra reports a nonzero timer. The scale can run from zero while
+the OLED continues from the held time. RESET clears the timer; hold it
+for scale shutdown. TARE zeroes weight.
+
+In Recipes, select 1 One-Cup, 2 Kasuya 4:6, 3 Ultimate, 4 Hedrick 1-2-1
+or 5 Japanese Iced. UP/DOWN adjusts dose. START/STOP starts a guided
+brew (hold it to restart). The UP key glows amber during a pour and
+goes dark at its target. UP can also advance a pour early. ENTER finishes
+and saves. Brew Log: UP/DOWN browses history, ENTER rates the latest brew.
+Rating keys: 1 Dry, 2 Bitter, 3 Sour, 4 Thin, 5 Balanced.
+Setup: ENTER switches fields, UP/DOWN adjusts, BACK saves.
+
+Build and install v36 on an already-running v26 through v35
+Copy DeepDeckUltra/secrets.example.h to DeepDeckUltra/secrets.h.
+For the optional morning report, set PRINT_TOKEN to your local server token.
+Set PRINT_FALLBACK_IP to the report Mac's
+reserved LAN IPv4 address. Leave 0.0.0.0 to use mDNS only. The token is
+compiled into the binary. Keep the edited file and binary private.
+
+If Arduino CLI and the dependencies are missing, install them once:
+brew install arduino-cli
+arduino-cli core update-index --additional-urls https://espressif.github.io/arduino-esp32/package_esp32_index.json
+arduino-cli core install esp32:esp32@2.0.17 --additional-urls https://espressif.github.io/arduino-esp32/package_esp32_index.json
+arduino-cli lib install "Adafruit SSD1306@2.5.18" "ArduinoJson@6.21.5"
+
+Close the serial monitor, then build and flash:
+arduino-cli compile --fqbn esp32:esp32:esp32:PartitionScheme=huge_app --output-dir ./build DeepDeckUltra &&
+~/.venvs/deepdeck/bin/python -m esptool --chip esp32 --port YOUR_SERIAL_PORT --baud 115200 write_flash 0x10000 ./build/DeepDeckUltra.ino.bin
+
+This writes only the app and retains the v26 partition table and
+saved settings. Skip WiiM setup below if Wi-Fi is already configured.
+
+Morning report
+Press the right knob from WiiM mode to print in place. In coffee mode,
+this restarts into a Wi-Fi-only report screen. Back returns to Home.
+Finish any running brew or disconnect the Spiritello bridge first.
+The report uses the saved WiiM Wi-Fi credentials, resolves
+report-mini.local with mDNS, then uses the fallback IP if configured.
+The firmware sends one empty HTTP POST with X-Print-Token to port 8788.
+202 flashes green. 409 and 429 blink white. 403 says Bad print token
+and flashes red. Other errors flash red. The firmware sends no keyboard
+shortcut and does not automatically retry printing. Plain HTTP sends
+the token unencrypted on the LAN.
+
+WiiM setup below.
+
+WiiM setup
+Connect the DeepDeck via USB, open Menu > 9 WiiM, then run:
+~/.venvs/deepdeck/bin/python configure-wiim.py YOUR_SERIAL_PORT
+
+Enter the 2.4 GHz Wi-Fi name, password, and your target WiiM device's
+private IPv4 address. Settings are saved in flash. Commands go directly
+to that WiiM on your local network over HTTPS with device certificate
+verification disabled. Use a trusted local network. A DHCP reservation
+keeps the target's address stable. Wi-Fi is enabled only in WiiM mode.
+Once configured, USB is only needed for power if you have no battery.
+
+1-9: play presets 1-9. TARE: browse the selected WiiM player’s presets.
+UP/DOWN: volume by five points per press. ENTER: play/pause. BACK: menu.
+
+Bridge diagnostics
+Connect the DeepDeck to USB. Open a serial monitor at 115200 baud before
+entering Bridge (menu item 7). Look for lines beginning with "Bridge".
+Keep the Ultra on and look for ready=1, the advertising request, and
+the advertising start status. A start status of 0 means the ESP32
+reported a successful start.
+
+Spiritello discovery test
+Bridge advertises as LUNAR-900001 with the manufacturer data observed
+on the real Lunar. Its existing GATT service is still available after
+a connection. Turn off the real Lunar and close the phone scanner before
+running Reset & Scan on the Spiritello. Keep the Themis Ultra on.
+
+Bridge exposes both observed custom Lunar services. Serial logs show
+notification subscriptions, incoming writes and the start of weight output.
+
+Named scales
+In the main menu, press 8 for Scale Setup. Turn on only the scale you want
+to register. Press 1 POUROVER, 2 ESPRESSO or 3 MINI. An empty slot
+registers the only visible compatible scale. A saved slot selects it.
+The asterisk marks the active slot. Key 4 restores automatic discovery
+after you leave Scales. Saved slots and the active selection survive
+restarts. Switch scales while idle. Select ESPRESSO before opening Bridge
+to use it with the Spiritello. The Spiritello still sees LUNAR-900001.
+
+WiiM controls keep scanning keys while waiting for network replies.
+Rapid volume taps combine into one change. A duplicate play/pause
+press is ignored while that toggle is in flight. If a reply is lost,
+the controller reports no confirmation and does not retry automatically.
+
+WiiM connection retries happen before a button command is transmitted.
+If a connection still fails, the USB serial monitor at 115200 baud
+shows the TLS error, signal strength, and free heap.
+
+USB logs also show the ESP32 reset reason and Wi-Fi startup stages.
+
+Selecting 9 WiiM restarts into a Wi-Fi-only session and releases the
+Bluetooth stack's RAM for HTTPS. BACK restarts into Home.
+A power cycle starts on Home. Finish or stop a brew before
+switching to WiiM. The WiiM configuration and coffee data remain saved.
+
+The WiiM OLED shows volume on a 0–100 scale and refreshes it when idle.
+
+WiiM mode uses a fixed, large VOL readout. A failed refresh keeps the
+last known level visible while Wi-Fi is connected.
+
+WiiM speaker picker
+Press the left knob from WiiM mode, then choose 1–3. The active speaker
+is marked with *. BACK returns to WiiM. Your current WiiM IP appears as
+Speaker 1 until you assign that slot a name. To add a speaker, leave the
+picker open and run (replace the address with the device's real IP):
+~/.venvs/deepdeck/bin/python configure-speaker.py YOUR_SERIAL_PORT 2 "Living Room" 192.168.0.42
+Repeat for any other slot. For a group, enter its leader's IP. The
+picker changes the command target and uses that player's saved presets.
+
+WiiM preset menu
+In WiiM mode, press TARE (upper-right key) for Presets 1–9. Use UP/DOWN
+to scroll, ENTER to play the highlighted preset, a number to play that
+slot, or BACK to return. TARE refreshes the list. Names are fetched from
+the selected speaker and shortened to fit the OLED.
+
+Home screen
+On power-up, Home shows 1 Coffee, 7 Spiritello Bridge, 9 WiiM,
+ENTER for the full menu, and the right knob to print the morning report.
+BACK from the full menu returns Home when idle. From the WiiM or report
+screen, BACK restarts into Home. In a WiiM picker, BACK first closes it.
