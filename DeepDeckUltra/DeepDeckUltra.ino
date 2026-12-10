@@ -235,6 +235,7 @@ uint32_t offHeldAt;
 bool offHeld;
 bool offSent;
 int32_t brewWaterHundredths;
+int32_t pourStartHundredths;
 int pourIndex;
 bool pourComplete;
 int historyIndex;
@@ -763,6 +764,7 @@ void updateBrew(uint32_t now, bool live) {
       brewCoffee = saved.coffee;
       brewStart = sampleTime;
       brewWaterHundredths = 0;
+      pourStartHundredths = 0;
       pourIndex = 0;
       pourComplete = false;
     } else if (now - brewRequestedAt >= 2500) {
@@ -777,6 +779,7 @@ void updateBrew(uint32_t now, bool live) {
   if (pourComplete && pourIndex + 1 < recipe.pourCount &&
       now - brewStart >= uint32_t(recipe.pours[pourIndex + 1].seconds) * 1000) {
     ++pourIndex;
+    pourStartHundredths = brewWaterHundredths;
     pourComplete = brewWaterHundredths >= pourTarget(recipe, pourIndex) * 100;
   }
 }
@@ -1561,7 +1564,7 @@ constexpr auto KeyLedChannel = RMT_CHANNEL_0;
 bool keyLedsReady;
 uint16_t previousLights = 0xffff;
 bool previousRunRed;
-bool previousPourCueOff;
+int previousPourProgress = -1;
 
 struct KeyColor { uint8_t red, green, blue; };
 KeyColor keyColor(int key, bool runRed);
@@ -1597,7 +1600,7 @@ uint16_t activeKeyLights(bool live) {
   if (page == Recipes) {
     if (choosingRecipe && !brewActive && !brewStarting) return digitLights(PresetCount) | navigation;
     if (brewActive) return keyBit(EnterKey) | keyBit(BackKey) |
-        (live ? keyBit(RunKey) | ((!pourComplete || pourIndex + 1 < currentRecipe().pourCount) ? keyBit(UpKey) : 0) : 0);
+        (live ? keyBit(RunKey) : 0);
     return navigation | (live ? keyBit(RunKey) | keyBit(TareKey) : 0);
   }
   return keyBit(RunKey) | keyBit(ResetKey) | keyBit(EnterKey) | (live ? keyBit(TareKey) : 0);
@@ -1605,15 +1608,23 @@ uint16_t activeKeyLights(bool live) {
 
 void updateKeyLights(uint16_t mask, bool live = false) {
   const bool runRed = manualView() && manualTimer.running;
-  const bool pourCueOff = !menuOpen && page == Recipes && brewActive &&
-                          (!live || pourComplete);
+  // -1 is normal lighting, 0–254 is a live pour, and 255 is lights out.
+  int pourProgress = -1;
+  if (!menuOpen && page == Recipes && brewActive) {
+    pourProgress = 255;
+    if (live && !pourComplete) {
+      const int32_t span = pourTarget(currentRecipe(), pourIndex) * 100L - pourStartHundredths;
+      const int32_t poured = brewWaterHundredths - pourStartHundredths;
+      if (span > 0) pourProgress = constrain(poured, int32_t(0), span) * 255 / span;
+    }
+  }
   static uint8_t previousFlash;
   uint8_t flash = 0;
   const uint32_t sincePrint = millis() - printFeedbackAt;
   if (printFeedback != PrintFeedback::Off && sincePrint < 900)
     flash = sincePrint % 300 < 150 ? uint8_t(printFeedback) : 4;
   if (!keyLedsReady || (flash == previousFlash && mask == previousLights && runRed == previousRunRed &&
-                       pourCueOff == previousPourCueOff)) return;
+                       pourProgress == previousPourProgress)) return;
   // Stock DeepDeck uses a row-major, 16-pixel GRB chain on GPIO17.
   // RMT runs at 40 MHz with the stock SK6812 pulse timings.
   static rmt_item32_t frame[KeyLedCount * 24 + 1];
@@ -1622,7 +1633,22 @@ void updateKeyLights(uint16_t mask, bool live = false) {
     if (flash == uint8_t(PrintFeedback::Success)) color = {0, 255, 0};
     else if (flash == uint8_t(PrintFeedback::Neutral)) color = {255, 255, 255};
     else if (flash == uint8_t(PrintFeedback::Error)) color = {255, 0, 0};
-    const uint8_t level = flash ? (flash == 4 ? 0 : 48) : key == UpKey && pourCueOff ? 0 : (mask & keyBit(key) ? 48 : 9);
+    uint8_t level = flash ? (flash == 4 ? 0 : 48) : (mask & keyBit(key) ? 48 : 9);
+    if (!flash && pourProgress >= 0) {
+      level = 0;
+      if (pourProgress < 255) {
+        // Green to yellow to red. Fade the last segment smoothly as the bar shrinks.
+        color = {uint8_t(min(pourProgress * 2, 255)),
+                 uint8_t(min((255 - pourProgress) * 2, 255)), 0};
+        const int remaining = (255 - pourProgress) * 9;
+        for (int digit = 0; digit < 9; ++digit) {
+          if (key != DigitPositions[digit]) continue;
+          const int fill = constrain(remaining - digit * 255, 0, 255);
+          level = (fill * 160 + 254) / 255;
+          break;
+        }
+      }
+    }
     const uint8_t grb[] = {
       uint8_t(color.green * level / 255),
       uint8_t(color.red * level / 255),
@@ -1645,7 +1671,7 @@ void updateKeyLights(uint16_t mask, bool live = false) {
     previousFlash = flash;
     previousLights = mask;
     previousRunRed = runRed;
-    previousPourCueOff = pourCueOff;
+    previousPourProgress = pourProgress;
   }
 }
 
@@ -1898,6 +1924,7 @@ void readControls(uint32_t now, bool live) {
         }
       } else if ((pressed & keyBit(UpKey)) && pourIndex + 1 < currentRecipe().pourCount) {
         ++pourIndex;
+        pourStartHundredths = brewWaterHundredths;
         pourComplete = brewWaterHundredths >= pourTarget(currentRecipe(), pourIndex) * 100;
       }
       return;
@@ -1959,7 +1986,7 @@ void setup() {
     Serial.printf("WiiM Bluetooth memory release: %s; free heap=%u\r\n",
                   esp_err_to_name(released), ESP.getFreeHeap());
   }
-  Serial.printf("DeepDeck v37 %s boot reset_reason=%d\r\n",
+  Serial.printf("DeepDeck v38 %s boot reset_reason=%d\r\n",
                 printOnly ? "report" : wiimOnly ? "WiiM" : "home", resetReason);
   rmt_config_t ledConfig = RMT_DEFAULT_CONFIG_TX(GPIO_NUM_17, KeyLedChannel);
   ledConfig.clk_div = 2;

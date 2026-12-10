@@ -28,6 +28,12 @@ Keep real credentials, firmware binaries built with credentials, and full flash 
 
 See [publication review](PUBLICATION.md) for the remaining licensing decision.
 
+## v38
+
+Adds a nine-key pour progress indicator driven by live scale weight.
+The keys fade from 9 to 1 and shift from green to red as you approach
+the target. The keypad goes dark while you wait.
+
 ## v37
 
 Adds an estimated battery percentage to Home on the Ahuyama board.

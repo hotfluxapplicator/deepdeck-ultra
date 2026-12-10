@@ -1,4 +1,4 @@
-DeepDeck / Themis Ultra v37
+DeepDeck / Themis Ultra v38
 
 OLED edge
 1     2     3     TARE
@@ -9,7 +9,7 @@ BACK  UP    DOWN  ENTER
 Key lighting
 1–9 white, TARE cyan, START green, STOP red, RESET pink, BACK violet,
 UP amber, DOWN blue, ENTER mint green. Available controls are brighter.
-During a guided brew, UP goes dark when the pour reaches its target.
+During a guided brew, keys 1–9 show how much is left in the current pour.
 
 On Manual Brew, ENTER opens the menu. Use the number for an item, or
 UP/DOWN and ENTER. Menu choices: 1 Manual, 2 Flow, 3 Guide, 4 Recipes,
@@ -24,13 +24,14 @@ for scale shutdown. TARE zeroes weight.
 
 In Recipes, select 1 One-Cup, 2 Kasuya 4:6, 3 Ultimate, 4 Hedrick 1-2-1
 or 5 Japanese Iced. UP/DOWN adjusts dose. START/STOP starts a guided
-brew (hold it to restart). The UP key glows amber during a pour and
-goes dark at its target. UP can also advance a pour early. ENTER finishes
+brew (hold it to restart). Keys 1–9 start green, shift through yellow to red, and fade from 9 to 1
+as water is added. The keypad goes dark at the target and during the wait
+or final drawdown. UP can still advance a pour early. ENTER finishes
 and saves. Brew Log: UP/DOWN browses history, ENTER rates the latest brew.
 Rating keys: 1 Dry, 2 Bitter, 3 Sour, 4 Thin, 5 Balanced.
 Setup: ENTER switches fields, UP/DOWN adjusts, BACK saves.
 
-Build and install v37 on an already-running v26 through v36
+Build and install v38 on an already-running v26 through v37
 Copy DeepDeckUltra/secrets.example.h to DeepDeckUltra/secrets.h.
 For the optional morning report, set PRINT_TOKEN to your local server token.
 Set PRINT_FALLBACK_IP to the report Mac's
