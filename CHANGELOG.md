@@ -1,5 +1,11 @@
 # Firmware changelog
 
+## v42 — BOOKOO pour-target beep
+
+- Use the connected BOOKOO scale’s buzzer for guided pour targets by re-sending its reported volume level (1–3). Skip muted scales and levels outside that range.
+- Keep the optional piezo for key feedback. No piezo is needed for the scale’s pour alert.
+- A repeat write was confirmed on a Themis Ultra. The integrated alert still needs an on-device brew test.
+
 ## v41 — Optional piezo feedback
 
 - Add a short piezo beep for detected keypad and left-knob presses.

@@ -700,16 +700,18 @@ constexpr uint8_t PiezoPin = 18;
 constexpr uint8_t PiezoChannel = 0;
 bool piezoReady;
 bool piezoPlaying;
-bool pourTonePlaying;
 uint32_t piezoStopAt;
 
-void playPiezo(bool pourTargetReached) {
-  if (!piezoReady || (piezoPlaying && pourTonePlaying && !pourTargetReached)) return;
-  ledcWriteTone(PiezoChannel, pourTargetReached ? 2700 : 2200);
-  piezoStopAt = millis() + (pourTargetReached ? 180 : 22);
+void playKeyBeep() {
+  if (!piezoReady) return;
+  ledcWriteTone(PiezoChannel, 2200);
+  piezoStopAt = millis() + 22;
   piezoPlaying = true;
-  pourTonePlaying = pourTargetReached;
 }
+
+void sendCommand(uint8_t action, uint8_t value);
+uint8_t scaleBeepLevel;
+constexpr uint8_t ScaleBeepVolumeCommand = 0x02;
 
 void updatePiezo() {
   if (piezoPlaying && int32_t(millis() - piezoStopAt) >= 0) {
@@ -741,7 +743,8 @@ void updateBrew(uint32_t now, bool live) {
   const Recipe &recipe = currentRecipe();
   if (!pourComplete && brewWaterHundredths >= pourTarget(recipe, pourIndex) * 100) {
     pourComplete = true;
-    playPiezo(true);
+    if (command && scaleBeepLevel >= 1 && scaleBeepLevel <= 3)
+      sendCommand(ScaleBeepVolumeCommand, scaleBeepLevel);
   }
   if (pourComplete && pourIndex + 1 < recipe.pourCount &&
       now - brewStart >= uint32_t(recipe.pours[pourIndex + 1].seconds) * 1000) {
@@ -757,6 +760,7 @@ struct WeightSample {
   int32_t flow;
   uint32_t timer;
   uint8_t battery;
+  uint8_t beepLevel;
 };
 
 void receiveWeight(BLERemoteCharacteristic *, uint8_t *data, size_t len, bool) {
@@ -771,7 +775,7 @@ void receiveWeight(BLERemoteCharacteristic *, uint8_t *data, size_t len, bool) {
   int32_t flow = (int32_t(data[11]) << 8) | data[12];
   if (data[10] == '-') flow = -flow;
   uint32_t timer = (uint32_t(data[2]) << 16) | (uint32_t(data[3]) << 8) | data[4];
-  WeightSample sample{sign == '-' ? -magnitude : magnitude, millis(), flow, timer, uint8_t(min(int(data[13]), 100))};
+  WeightSample sample{sign == '-' ? -magnitude : magnitude, millis(), flow, timer, uint8_t(min(int(data[13]), 100)), data[16]};
   xQueueOverwrite(samples, &sample);
 }
 
@@ -878,7 +882,7 @@ bool connectScale() {
   return false;
 }
 
-void sendCommand(uint8_t action);
+void sendCommand(uint8_t action, uint8_t value = 0);
 
 constexpr uint32_t BridgeFreshMs = 750;
 constexpr uint32_t BridgeTareMs = 1800;
@@ -1430,8 +1434,8 @@ void render(const char *status, bool live = false) {
   display.display();
 }
 
-void sendCommand(uint8_t action) {
-  uint8_t packet[] = {0x03, 0x0a, action, 0, 0, uint8_t(0x03 ^ 0x0a ^ action)};
+void sendCommand(uint8_t action, uint8_t value) {
+  uint8_t packet[] = {0x03, 0x0a, action, 0, value, uint8_t(0x03 ^ 0x0a ^ action ^ value)};
   command->writeValue(packet, sizeof(packet), command->canWrite());
 }
 
@@ -1718,7 +1722,7 @@ void readControls(uint32_t now, bool live) {
   }
   const int movement = leftKnob.update() + rightKnob.update();
   const bool left = leftPress.update(digitalRead(LeftPressPin), now);
-  if (pressed || left) playPiezo(false);
+  if (pressed || left) playKeyBeep();
   const bool back = pressed & keyBit(BackKey);
   const bool enter = pressed & keyBit(EnterKey);
   const int delta = movement + bool(pressed & keyBit(DownKey)) - bool(pressed & keyBit(UpKey));
@@ -1932,7 +1936,7 @@ void setup() {
     Serial.printf("WiiM Bluetooth memory release: %s; free heap=%u\r\n",
                   esp_err_to_name(released), ESP.getFreeHeap());
   }
-  Serial.printf("DeepDeck v41 %s boot reset_reason=%d\r\n",
+  Serial.printf("DeepDeck v42 %s boot reset_reason=%d\r\n",
                 wiimOnly ? "WiiM" : "home", resetReason);
   rmt_config_t ledConfig = RMT_DEFAULT_CONFIG_TX(GPIO_NUM_17, KeyLedChannel);
   ledConfig.clk_div = 2;
@@ -2102,6 +2106,7 @@ void loop() {
     flowHundredths = sample.flow;
     timerMs = sample.timer;
     scaleBattery = sample.battery;
+    scaleBeepLevel = sample.beepLevel;
   }
   const uint32_t now = millis();
   const bool live = connected && haveWeight && now - sampleTime < StaleMs;

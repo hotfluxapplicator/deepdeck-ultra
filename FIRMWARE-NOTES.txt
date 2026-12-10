@@ -1,4 +1,4 @@
-DeepDeck / Themis Ultra v41
+DeepDeck / Themis Ultra v42
 
 OLED edge
 1     2     3     TARE
@@ -31,7 +31,7 @@ and saves. Brew Log: UP/DOWN browses history, ENTER rates the latest brew.
 Rating keys: 1 Dry, 2 Bitter, 3 Sour, 4 Thin, 5 Balanced.
 Setup: ENTER switches fields, UP/DOWN adjusts, BACK saves.
 
-Build and install v41 on an already-running v26 through v40
+Build and install v42 on an already-running v26 through v41
 If Arduino CLI and the dependencies are missing, install them once:
 brew install arduino-cli
 arduino-cli core update-index --additional-urls https://espressif.github.io/arduino-esp32/package_esp32_index.json
@@ -136,4 +136,5 @@ Optional piezo
 Power off before wiring. Connect P2 pin 2 (GPIO18) through a 330-ohm
 resistor to the positive lead of a passive piezo rated for 3.3 V drive.
 Connect the negative lead to P2 pin 4 (GND).
-The piezo sounds for keypresses and guided pour targets.
+The piezo confirms detected presses. The scale supplies the pour-target
+alert over Bluetooth when its reported beep level is 1–3.
