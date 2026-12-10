@@ -27,3 +27,9 @@ Keep real credentials, firmware binaries built with credentials, and full flash 
 - [WiiM HTTP API](https://www.wiimhome.com/pdf/HTTP%20API%20for%20WiiM%20Products.pdf)
 
 See [publication review](PUBLICATION.md) for the remaining licensing decision.
+
+## v37
+
+Adds an estimated battery percentage to Home on the Ahuyama board.
+The firmware build and battery conversion were checked. The estimate
+still needs testing on physical boards.

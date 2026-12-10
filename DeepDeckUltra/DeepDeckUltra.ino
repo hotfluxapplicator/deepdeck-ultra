@@ -1218,6 +1218,35 @@ void drawTitle(const char *title) {
   display.setCursor(0, TealStartY);
 }
 
+// Ahuyama schematic: GPIO35 (ADC1) sees VBAT through R4/R6, both 10 kΩ.
+constexpr uint8_t DeckBatteryPin = 35;
+constexpr int DeckBatteryEmptyMv = 3400;
+constexpr int DeckBatteryFullMv = 4200;
+
+int deckBatteryPercent() {
+  static uint32_t lastRead;
+  static bool sampled;
+  static int percent = -1;
+  const uint32_t now = millis();
+  if (sampled && now - lastRead < 3000) return percent;
+  lastRead = now;
+  sampled = true;
+
+  constexpr int sampleCount = 16;
+  uint32_t sum = 0;
+  for (int sample = 0; sample < sampleCount; ++sample)
+    sum += analogReadMilliVolts(DeckBatteryPin);
+  const int batteryMv = (2 * sum + sampleCount / 2) / sampleCount;
+  if (batteryMv < 2500 || batteryMv > 4400) {
+    percent = -1;
+  } else {
+    const int clamped = constrain(batteryMv, DeckBatteryEmptyMv, DeckBatteryFullMv);
+    const int span = DeckBatteryFullMv - DeckBatteryEmptyMv;
+    percent = ((clamped - DeckBatteryEmptyMv) * 100 + span / 2) / span;
+  }
+  return percent;
+}
+
 void render(const char *status, bool live = false) {
   if (!displayReady) return;
   display.clearDisplay();
@@ -1231,6 +1260,11 @@ void render(const char *status, bool live = false) {
     display.println("Number or ENTER");
   } else if (page == Home) {
     drawTitle("HOME");
+    display.setCursor(80, 0);
+    const int battery = deckBatteryPercent();
+    if (battery >= 0) display.printf("BAT %d%%", battery);
+    else display.print("BAT --");
+    display.setCursor(0, TealStartY);
     display.println("1: Coffee");
     display.println("7: Spiritello Bridge");
     display.println("9: WiiM");
@@ -1925,7 +1959,7 @@ void setup() {
     Serial.printf("WiiM Bluetooth memory release: %s; free heap=%u\r\n",
                   esp_err_to_name(released), ESP.getFreeHeap());
   }
-  Serial.printf("DeepDeck v36 %s boot reset_reason=%d\r\n",
+  Serial.printf("DeepDeck v37 %s boot reset_reason=%d\r\n",
                 printOnly ? "report" : wiimOnly ? "WiiM" : "home", resetReason);
   rmt_config_t ledConfig = RMT_DEFAULT_CONFIG_TX(GPIO_NUM_17, KeyLedChannel);
   ledConfig.clk_div = 2;
@@ -2016,6 +2050,7 @@ void setup() {
     render("");
     return;
   }
+  analogSetPinAttenuation(DeckBatteryPin, ADC_11db);
   samples = xQueueCreate(1, sizeof(WeightSample));
   if (!samples) {
     render("Memory error");

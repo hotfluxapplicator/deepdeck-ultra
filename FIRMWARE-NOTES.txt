@@ -1,4 +1,4 @@
-DeepDeck / Themis Ultra v36
+DeepDeck / Themis Ultra v37
 
 OLED edge
 1     2     3     TARE
@@ -30,7 +30,7 @@ and saves. Brew Log: UP/DOWN browses history, ENTER rates the latest brew.
 Rating keys: 1 Dry, 2 Bitter, 3 Sour, 4 Thin, 5 Balanced.
 Setup: ENTER switches fields, UP/DOWN adjusts, BACK saves.
 
-Build and install v36 on an already-running v26 through v35
+Build and install v37 on an already-running v26 through v36
 Copy DeepDeckUltra/secrets.example.h to DeepDeckUltra/secrets.h.
 For the optional morning report, set PRINT_TOKEN to your local server token.
 Set PRINT_FALLBACK_IP to the report Mac's
@@ -144,3 +144,9 @@ On power-up, Home shows 1 Coffee, 7 Spiritello Bridge, 9 WiiM,
 ENTER for the full menu, and the right knob to print the morning report.
 BACK from the full menu returns Home when idle. From the WiiM or report
 screen, BACK restarts into Home. In a WiiM picker, BACK first closes it.
+
+Battery on Home
+BAT shows the DeepDeck's estimated battery percentage, refreshed every
+three seconds. It uses the Ahuyama board's GPIO35 battery sense input.
+BAT -- indicates that the adc voltage is outside the plausible range.
+Battery readings are most useful with USB unplugged.
