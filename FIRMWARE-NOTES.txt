@@ -1,4 +1,4 @@
-DeepDeck / Themis Ultra v40
+DeepDeck / Themis Ultra v41
 
 OLED edge
 1     2     3     TARE
@@ -31,7 +31,7 @@ and saves. Brew Log: UP/DOWN browses history, ENTER rates the latest brew.
 Rating keys: 1 Dry, 2 Bitter, 3 Sour, 4 Thin, 5 Balanced.
 Setup: ENTER switches fields, UP/DOWN adjusts, BACK saves.
 
-Build and install v40 on an already-running v26 through v39
+Build and install v41 on an already-running v26 through v40
 If Arduino CLI and the dependencies are missing, install them once:
 brew install arduino-cli
 arduino-cli core update-index --additional-urls https://espressif.github.io/arduino-esp32/package_esp32_index.json
@@ -131,3 +131,9 @@ BAT shows the DeepDeck's estimated battery percentage, refreshed every
 three seconds. It uses the Ahuyama board's GPIO35 battery sense input.
 BAT -- indicates that the adc voltage is outside the plausible range.
 Battery readings are most useful with USB unplugged.
+
+Optional piezo
+Power off before wiring. Connect P2 pin 2 (GPIO18) through a 330-ohm
+resistor to the positive lead of a passive piezo rated for 3.3 V drive.
+Connect the negative lead to P2 pin 4 (GND).
+The piezo sounds for keypresses and guided pour targets.

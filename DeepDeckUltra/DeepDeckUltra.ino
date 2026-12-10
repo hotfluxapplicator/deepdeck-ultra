@@ -696,6 +696,28 @@ const char *grindHint(const BrewRecord &record) {
   return "Hold grind";
 }
 
+constexpr uint8_t PiezoPin = 18;
+constexpr uint8_t PiezoChannel = 0;
+bool piezoReady;
+bool piezoPlaying;
+bool pourTonePlaying;
+uint32_t piezoStopAt;
+
+void playPiezo(bool pourTargetReached) {
+  if (!piezoReady || (piezoPlaying && pourTonePlaying && !pourTargetReached)) return;
+  ledcWriteTone(PiezoChannel, pourTargetReached ? 2700 : 2200);
+  piezoStopAt = millis() + (pourTargetReached ? 180 : 22);
+  piezoPlaying = true;
+  pourTonePlaying = pourTargetReached;
+}
+
+void updatePiezo() {
+  if (piezoPlaying && int32_t(millis() - piezoStopAt) >= 0) {
+    ledcWrite(PiezoChannel, 0);
+    piezoPlaying = false;
+  }
+}
+
 void updateBrew(uint32_t now, bool live) {
   if (brewStarting) {
     if (live && sampleTime - brewRequestedAt < 2500 &&
@@ -717,7 +739,10 @@ void updateBrew(uint32_t now, bool live) {
   if (!brewActive || !live) return;
   brewWaterHundredths = weightHundredths;
   const Recipe &recipe = currentRecipe();
-  if (brewWaterHundredths >= pourTarget(recipe, pourIndex) * 100) pourComplete = true;
+  if (!pourComplete && brewWaterHundredths >= pourTarget(recipe, pourIndex) * 100) {
+    pourComplete = true;
+    playPiezo(true);
+  }
   if (pourComplete && pourIndex + 1 < recipe.pourCount &&
       now - brewStart >= uint32_t(recipe.pours[pourIndex + 1].seconds) * 1000) {
     ++pourIndex;
@@ -1693,6 +1718,7 @@ void readControls(uint32_t now, bool live) {
   }
   const int movement = leftKnob.update() + rightKnob.update();
   const bool left = leftPress.update(digitalRead(LeftPressPin), now);
+  if (pressed || left) playPiezo(false);
   const bool back = pressed & keyBit(BackKey);
   const bool enter = pressed & keyBit(EnterKey);
   const int delta = movement + bool(pressed & keyBit(DownKey)) - bool(pressed & keyBit(UpKey));
@@ -1906,7 +1932,7 @@ void setup() {
     Serial.printf("WiiM Bluetooth memory release: %s; free heap=%u\r\n",
                   esp_err_to_name(released), ESP.getFreeHeap());
   }
-  Serial.printf("DeepDeck v40 %s boot reset_reason=%d\r\n",
+  Serial.printf("DeepDeck v41 %s boot reset_reason=%d\r\n",
                 wiimOnly ? "WiiM" : "home", resetReason);
   rmt_config_t ledConfig = RMT_DEFAULT_CONFIG_TX(GPIO_NUM_17, KeyLedChannel);
   ledConfig.clk_div = 2;
@@ -1959,6 +1985,11 @@ void setup() {
     if (valid && stored.reserved < PresetCount && stored.count <= LogCapacity && stored.next < LogCapacity && stored.coffee < 4) {
       saved = stored;
     }
+  }
+  piezoReady = ledcSetup(PiezoChannel, 2200, 10) > 0;
+  if (piezoReady) {
+    ledcWrite(PiezoChannel, 0);
+    ledcAttachPin(PiezoPin, PiezoChannel);
   }
   pinMode(LeftPressPin, INPUT); // GPIO34 uses the board's external resistor.
   leftPress.raw = leftPress.stable = digitalRead(LeftPressPin);
@@ -2025,6 +2056,7 @@ void setup() {
 }
 
 void loop() {
+  updatePiezo();
   if (wiimOnly) {
     const uint32_t now = millis();
     readControls(now, false);

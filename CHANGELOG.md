@@ -1,5 +1,10 @@
 # Firmware changelog
 
+## v41 — Optional piezo feedback
+
+- Add a short piezo beep for detected keypad and left-knob presses.
+- Play a higher, longer piezo tone when a guided pour reaches its target. See the firmware notes for wiring.
+
 ## v40 — Responsive menu navigation
 
 - Reduce Back and Enter debounce from 25 ms to 12 ms.
